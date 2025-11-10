@@ -1,0 +1,152 @@
+1.	Pre Processing
+!pip install GPUtil import pandas as pd import numpy as np import tensorflow as tf
+from sklearn.model_selection import train_test_split from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv1D, MaxPooling1D,
+LSTM, Dense, Dropout, Flatten, Bidirectional, GRU from sklearn.preprocessing import MinMaxScaler
+from tensorflow.keras.callbacks import EarlyStopping,
+ReduceLROnPlateau
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+import matplotlib.pyplot as plt from tabulate import tabulate import random
+import os import time import psutil
+import tensorflow as tf import GPUtil
+# Set seed untuk memastikan hasil yang konsisten SEED = 42
+np.random.seed(SEED) random.seed(SEED) tf.random.set_seed(SEED)
+os.environ['PYTHONHASHSEED'] = str(SEED)
+# Load dataset data = {
+'Tahun': list(range(2000, 2024)),
+'Produksi': [511161, 511977, 469205, 401676, 499488,
+406549,	459823,	368025,	545944,	512659, 592217, 496271,
+565818,	581818,	484466,	631899,	652675, 620206, 634099,
+592100,	593000,	549005,	587469,	508150],
+'Luas_Lahan': [58504, 58460, 58460, 58739, 58738, 58749,
+58749, 58348, 58448, 58448, 59332, 59332, 59332, 59332, 59332,
+59332, 59332, 59332, 59332, 59332, 59332, 59332, 59332,
+59332],
+'Curah_Hujan': [1849, 1986, 1986, 1699, 1603, 1693, 1664,
+1664, 1002, 1002, 2734, 2239, 1675, 2922, 2430, 3407, 2142,
+2205, 1540, 4293, 4448, 2246, 2080, 2743],
+
+'Kelembapan': [None, None, None, None, None, None, None, None, None, None, 78, 80, 78, 79, 78, 79, None, None, 79, 79, None, None, None, None],
+'Suhu': [31.5, 31.5, 31.5, 31.5, 31.5, 31.0, 31.0, 31.0,
+31.0, 31.0, 27.4, 27.5, 27.6, 27.6, 27.7, 27.8, 27.9, 28.0,
+28.0, 28.1, 28.2, 28.3, 28.3, 28.4],
+'Hari_Hujan': [98, 96, 96, 82, 88, 91, 89.5, 89.5, 51, 51,
+132, 100, 98, 123, 108, 154, 116, 111, 159, 197, 189, 178,
+204, 203],
+}
+df = pd.DataFrame(data)
+# Cek missing values missing_values = df.isnull().sum()
+print("Missing values per column:\n", missing_values)
+# Tangani missing values dengan median df.fillna(df.median(), inplace=True)
+# Pilih fitur yang digunakan
+features = ['Luas_Lahan', 'Curah_Hujan', 'Kelembapan', 'Suhu', 'Hari_Hujan']
+target = 'Produksi'
+# Normalisasi fitur dan target secara terpisah scaler = MinMaxScaler()
+feature_scaler = MinMaxScaler() target_scaler = MinMaxScaler()
+df[features] = feature_scaler.fit_transform(df[features]) df[[target]] = target_scaler.fit_transform(df[[target]]) print(tabulate(df, headers='keys', tablefmt='psql'))
+# Cek missing values setelah preprocessing missing_values = df.isnull().sum()
+print("Missing values per column:\n", missing_values)
+# Fungsi untuk membuat sequence data time-series def create_sequences(data, seq_length):
+sequences, labels = [], []
+for i in range(len(data) - seq_length): sequences.append(data[i:i+seq_length, :-1])
+labels.append(data[i+seq_length, -1]) return np.array(sequences), np.array(labels)
+# Parameter panjang sequence start_year = 2000
+end_year = 2023
+seq_length = 4
+X, y = create_sequences(df[features + [target]].values, seq_length)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, shuffle=False)
+
+2. Model 
+import datetime import os
+# Membangun model CNN-LSTM model = Sequential([
+# Layer CNN
+Conv1D(96, kernel_size=3, activation='relu', input_shape=(seq_length, len(features))),
+MaxPooling1D(2), Dropout(0.3),
+# Layer LSTM
+LSTM(128, return_sequences=False), Dropout(0.3),
+# Output layer
+Dense(1, activation='linear')
+])
+# Kompilasi model model.compile(optimizer='adam', loss='mse')
+# Callbacks
+early_stopping = EarlyStopping(monitor='val_loss', patience=5, restore_best_weights=True)
+reduce_lr = ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=5, verbose=1)
+# Buat folder log TensorBoard log_dir = os.path.join("logs",
+datetime.datetime.now().strftime("%Y%m%d-%H%M%S")) tensorboard_cb = TensorBoard(log_dir=log_dir, histogram_freq=1, write_graph=True, write_images=True)
+# Fungsi mengukur penggunaan memori dan GPU def get_system_usage():
+cpu_mem = psutil.virtual_memory().used / gpus = GPUtil.getGPUs()
+gpu_mem = gpus[0].memoryUsed / 1024 if gpus else 0 return cpu_mem, gpu_mem
+# Catat penggunaan awal resource sebelum training start_cpu_mem, start_gpu_mem = get_system_usage()
+# Catat waktu mulai training start_time = time.time()
+class GradientMonitoringCallback(tf.keras.callbacks.Callback):
+def__init__(self, validation_data): super().__init () self.validation_data  = validation_data
+def on_epoch_end(self, epoch, logs=None): x_val, y_val = self.validation_data with tf.GradientTape() as tape:
+y_pred = self.model(x_val, training=True)
+
+loss = self.model.compiled_loss(y_val, y_pred) grads = tape.gradient(loss,
+self.model.trainable_weights)
+grads = [g for g in grads if g is not None] if grads:
+max_grad = max([tf.reduce_max(tf.abs(g)).numpy() for g in grads])
+min_grad = min([tf.reduce_min(tf.abs(g)).numpy() for g in grads])
+print(f"Epoch {epoch+1} - Max Gradient:
+{max_grad:.6e} | Min Gradient: {min_grad:.6e}") else:
+print(f"Epoch {epoch+1} - No gradients found") log_dir = os.path.join("logs", datetime.datetime.now().strftime("%Y%m%d-%H%M%S")) tensorboard_cb = TensorBoard(
+log_dir=log_dir, histogram_freq=1, write_graph=True, write_images=True
+)
+# Training model history = model.fit(
+X_train, y_train, epochs=50, batch_size=8, validation_data=(X_test, y_test), verbose=1, callbacks=[early_stopping, reduce_lr,tensorboard_cb,
+GradientMonitoringCallback(validation_data=(X_test, y_test))]
+)
+# Catat waktu selesai training dan penggunaan resource setelah training
+end_time = time.time()
+end_cpu_mem, end_gpu_mem = get_system_usage() training_duration = end_time - start_time
+# Evaluasi penggunaan resource  cpu_mem_used = end_cpu_mem - start_cpu_mem gpu_mem_used = end_gpu_mem - start_gpu_mem
+print(f"Training Time: {training_duration:.2f} seconds") print(f"CPU Memory Used: {cpu_mem_used:.2f} GB") print(f"GPU Memory Used: {gpu_mem_used:.2f} GB")
+%load_ext tensorboard
+%tensorboard --logdir logs/
+!ls logs/
+# Catat waktu mulai inferensi start_time_inf = time.time()
+# Predik
+y_pred = model.predict(X_test)
+# Catat waktu selesai inferensi end_time_inf = time.time()
+inference_duration = end_time_inf - start_time_inf print(f"Inference Time: {inference_duration:.4f} seconds for
+{len(X_test)} samples")
+# Predict on the test set y_pred = model.predict(X_test)
+# Denormalisasi y_pred_original =
+target_scaler.inverse_transform(np.hstack([np.zeros((len(y_pre d), len(features))), y_pred.reshape(-1, 1)]))[:, -1] y_test_original = target_scaler.inverse_transform(np.hstack([np.zeros((len(y_tes t), len(features))), y_test.reshape(-1, 1)]))[:, -1]
+# RMSE, MSE, MAE, MAPE
+rmse = np.sqrt(mean_squared_error(y_test_original, y_pred_original))
+mse = mean_squared_error(y_test_original, y_pred_original) mae = mean_absolute_error(y_test_original, y_pred_original) mape = np.mean(np.abs((y_test_original - y_pred_original) / y_test_original)) * 100
+# Print evaluation metrics print(f'MAE: {mae:.2f}')
+print(f'MSE: {mse:.2f}')
+print(f'RMSE: {rmse:.2f}')
+print(f'MAPE: {mape:.2f}%')
+# train validation loss plt.figure(figsize=(10,6))
+plt.plot(history.history['loss'], label='Training Loss', color='blue')
+plt.plot(history.history['val_loss'], label='Validation Loss', color='orange')
+plt.title('Training vs Validation Loss') plt.xlabel('Epoch')
+plt.ylabel('Loss (MSE)') plt.legend() plt.grid(True) plt.show()
+# Predict 5 tahun mendatang (2025-2029) future_years = list(range(2025, 2030)) future_predictions = []
+current_seq = X[-1].copy() for _ in range(5):
+
+next_pred = model.predict(current_seq.reshape(1, seq_length, len(features)))
+future_predictions.append(next_pred[0, 0]) current_seq = np.vstack([current_seq[1:],
+np.append(current_seq[-1, :-1], next_pred[0, 0])])
+# Denormalisasi
+future_predictions_original = target_scaler.inverse_transform( np.hstack([np.zeros((5, len(features))),
+np.array(future_predictions).reshape(-1, 1)])
+)[:, -1]
+# Plot predik 2025-2029 plt.figure(figsize=(10, 5))
+plt.plot(future_years, future_predictions_original, 'ro--', label='Predicted', markersize=8)
+plt.xlabel('Tahun') plt.ylabel('Produksi (Ton)')
+plt.title('Peramalan Produktivitas Padi Tahun 2025-2029') plt.xticks(ticks=range(2025, 2030), labels=[2025, 2026, 2027,
+2028, 2029])
+plt.legend() plt.grid() plt.show()
+# Print predik
+for year, pred in zip(future_years, future_predictions_original):
+print(f'Peramalan Produktivitas Padi Tahun {year}:
+{pred:,.2f} Ton')
+
+
+
+ 
