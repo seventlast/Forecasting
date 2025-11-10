@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial- scale=1.0">
+<title>Peramalan Produktivitas Padi</title>
+<style>
+body {
+font-family: Arial, sans-serif; margin: 0;
+position: relative;
+background-image: url('{{ url_for('static', filename='image/bgweb0.jpg') }}');
+background-size: cover; background-repeat: no-repeat; display: flex;
+justify-content: center; align-items: center; height: 100vh; scrollbar-width: none; overflow: hidden;
+}
+.container {
+max-width: 800px; padding: 40px;
+background: rgba(255, 255, 255, 0.7); border-radius: 20px;
+box-shadow: 0 5px 10px rgba(0, 0, 0, 0.1);
+}
+.form-group {
+display: flex; align-items: center;
+justify-content: space-between; margin-top: 10px;
+}
+label {
+font-weight: bold; font-size: 13px; flex: 1;
+}
+input {
+flex: 2; padding: 8px;
+border: 1px solid #ddd; border-radius: 5px;
+}
+button {
+margin-top: 15px; padding: 10px; width: 100%;
+background-color: #28a745; color: white;
+border: none; cursor: pointer; font-size: 16px; border-radius: 5px;
+}
+button:hover {
+background-color: #218838;
+}
+h2, h3 {
+text-align: center;
+}
+.small-text {
+font-size: 10px; color: #555; margin-top: -5px; text-align: left;
+}
+#result {
+margin-top: 15px; text-align: center; font-size: 18px; font-weight: bold; color: #333;
+}
+::placeholder { opacity: 0.3;
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>Peramalan Produktivitas Padi di Kabupaten Pati</h2>
+<form id="predictionForm" novalidate>
+<div class="form-group">
+<label for="tahun">Tahun :</label>
+<input type="number" id="tahun" name="tahun" min="2025"
+required>
+</div>
+<div class="form-group">
+<label for="luas_lahan">Luas Lahan (Ha):</label>
+<input type="number" id="luas_lahan" name="luas_lahan">
+</div>
+<div class="form-group">
+<label for="curah_hujan">Curah Hujan (mm):</label>
+<input type="number" id="curah_hujan" name="curah_hujan">
+</div>
+<div class="form-group">
+<label for="kelembapan">Kelembapan (%):</label>
+<input type="number" id="kelembapan" name="kelembapan">
+</div>
+<div class="form-group">
+<label for="suhu">Suhu (°C):</label>
+<input type="number" id="suhu" name="suhu">
+</div>
+<div class="form-group">
+<label for="hari_hujan">Hari Hujan:</label>
+<input type="number" id="hari_hujan" name="hari_hujan">
+</div>
+<button type="submit">Sumbit</button>
+</form>
+<div id="result"></div>
+</div>
+<script>
+document.getElementById("predictionForm").addEventListener("subm it", function(event) {
+event.preventDefault(); const tahun =
+parseInt(document.getElementById("tahun").value.trim()); if (isNaN(tahun) || tahun < 2025) {
+alert("Tahun harus 2025 atau lebih."); return;
+}
+const fields = [
+{ id: "tahun", label: "Tahun" },
+{ id: "luas_lahan", label: "Luas Lahan" },
+{ id: "curah_hujan", label: "Curah Hujan" },
+{ id: "kelembapan", label: "Kelembapan" },
+{ id: "suhu", label: "Suhu" },
+{ id: "hari_hujan", label: "Hari Hujan" }
+];
+for (const field of fields) { const value =
+document.getElementById(field.id).value.trim(); if (!value) {
+alert("Mohon lengkapi isian " + field.label + " terlebih dahulu.");
+return;
+}
+}
+const formData = new FormData(this);
+
+fetch("/predict", { method: "POST", body: formData
+})
+.then(response => response.json())
+.then(data => {
+if (data.prediction !== undefined) { document.getElementById("result").innerHTML =
+"<h4>Hasil Peramalan: " + data.prediction.toFixed(2) + " Ton</h4>";
+} else {
+document.getElementById("result").innerHTML = "<h3>Error: " + data.error + "</h3>";
+}
+})
+.catch(error => { console.error("Error:", error);
+document.getElementById("result").innerText = "Gagal melakukan prediksi.";
+});
+});
+</script>
+</body>
+</html>
+
+$conn->close();
+?>
